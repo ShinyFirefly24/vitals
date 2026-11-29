@@ -552,10 +552,6 @@ td.dt span{display:block; white-space:nowrap}
 .report th,.report td{padding:6px 6px}
 .rep-foot{margin-top:24px; padding-top:12px; border-top:1px solid var(--border); color:var(--muted); font-size:11.5px}
 .report .tip{display:none}
-.bar-split{display:flex; height:10px; border-radius:999px; overflow:hidden; gap:2px; margin:6px 0 6px}
-.bar-split i{display:block; height:100%}
-.split-legend{display:flex; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--text-2)}
-.split-legend span{display:inline-flex; align-items:center; gap:5px}
 @media (max-width:640px){ .report{padding:18px} .rep-grid{grid-template-columns:repeat(2,1fr)} .rep-charts{grid-template-columns:1fr} }
 .report.rep-wide{padding:32px} .report.rep-wide .rep-grid{grid-template-columns:repeat(4,1fr)} .report.rep-wide .rep-charts{grid-template-columns:1fr 1fr}
 @media print{
@@ -682,17 +678,6 @@ const ICON = {
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
 };
 
-/* Blood pressure category (ACC/AHA adult ranges) */
-function bpCat(s, d){
-  if (s == null || d == null) return null;
-  if (s > 180 || d > 120) return { k:"crit", label:"Hypertensive crisis" };
-  if (s >= 140 || d >= 90) return { k:"crit", label:"Stage 2" };
-  if (s >= 130 || d >= 80) return { k:"serious", label:"Stage 1" };
-  if (s >= 120) return { k:"warn", label:"Elevated" };
-  if (s < 90 || d < 60) return { k:"info", label:"Low" };
-  return { k:"good", label:"Normal" };
-}
-const bpChip = c => c ? `<span class="chip ${c.k}">${c.k==="good"?ICON.check:c.k==="info"?"":ICON.alert}${esc(c.label)}</span>` : "";
 
 /* Water units */
 const ML_PER_OZ = 29.5735;
@@ -942,7 +927,6 @@ function renderToday(){
   /* Vitals */
   const todays = S.readings.filter(r => dayKey(r.ts) === tk).sort(byTsDesc);
   const latest = [...S.readings].sort(byTsDesc)[0];
-  const lc = latest ? bpCat(latest.sys, latest.dia) : null;
   h += `<section class="card">
     <div class="card-head"><h2><span class="dot" style="background:var(--s1)"></span>Blood pressure &amp; heart rate</h2>${latest ? `<span class="meta">Last: ${latest.sys!=null?`${latest.sys}/${latest.dia}`:""}${latest.hr!=null?` · ${latest.hr} bpm`:""}</span>` : ""}</div>
     <form data-form="reading" class="form-grid" autocomplete="off">
@@ -953,7 +937,6 @@ function renderToday(){
       <label class="field"><span>Time</span><input name="ts" type="datetime-local" value="${toLocalInput(now)}"></label>
       <div class="form-actions"><button class="btn primary" type="submit">Save reading</button></div>
     </form>
-    ${lc && lc.label === "Hypertensive crisis" && dayKey(latest.ts) === tk ? `<div class="callout crit">${ICON.alert}<span>Your latest reading is in the crisis range. Wait a few minutes and re-measure; if it stays this high, or you have symptoms such as chest pain, shortness of breath, or vision changes, seek emergency care.</span></div>` : ""}
     ${todays.length ? `<ul class="list">${todays.map(readingRow).join("")}</ul>` : ""}
   </section>`;
 
@@ -1040,11 +1023,10 @@ function heroHTML(tk){
     <div class="hero-gauges">${g.join("")}</div></section>`;
 }
 function readingRow(r){
-  const c = bpCat(r.sys, r.dia);
   const parts = [];
   if (r.sys != null) parts.push(`${r.sys}/${r.dia} <span class="row-sub">mmHg</span>`);
   if (r.hr != null) parts.push(`${r.hr} <span class="row-sub">bpm</span>`);
-  return `<li class="row"><div class="row-main"><div class="row-title row-val">${parts.join(" &nbsp;·&nbsp; ")}</div><div class="row-sub">${fmtTime(r.ts)}${r.note ? " · " + esc(r.note) : ""}</div></div>${bpChip(c)}<div class="row-actions"><button class="btn ghost icon" data-action="edit-reading" data-id="${r.id}" aria-label="Edit">${ICON.edit}</button></div></li>`;
+  return `<li class="row"><div class="row-main"><div class="row-title row-val">${parts.join(" &nbsp;·&nbsp; ")}</div><div class="row-sub">${fmtTime(r.ts)}${r.note ? " · " + esc(r.note) : ""}</div></div><div class="row-actions"><button class="btn ghost icon" data-action="edit-reading" data-id="${r.id}" aria-label="Edit">${ICON.edit}</button></div></li>`;
 }
 function exerciseRow(x){
   return `<li class="row"><div class="row-main"><div class="row-title">${esc(x.type)}</div><div class="row-sub">${fmtTime(x.ts)} · ${esc(x.intensity || "")}${x.note ? " · " + esc(x.note) : ""}</div></div><span class="row-val">${x.minutes} min</span><div class="row-actions"><button class="btn ghost icon" data-action="edit-exercise" data-id="${x.id}" aria-label="Edit">${ICON.edit}</button><button class="btn ghost icon" data-action="del-exercise" data-id="${x.id}" aria-label="Remove">${ICON.trash}</button></div></li>`;
@@ -1114,14 +1096,13 @@ function renderTrends(){
   const counts = {}; bpR.forEach(r => { const k = dayKey(r.ts); counts[k] = (counts[k]||0) + 1; });
   h += `<section class="card"><div class="card-head"><h2>Blood pressure</h2><span class="meta">${bpR.length} readings · daily average</span></div>
     <div class="stats">${stat("Average", bpR.length ? `${fmtNum(aSys)}/${fmtNum(aDia)}` : "—", "mmHg")}${stat("Latest", latestBp ? `${latestBp.sys}/${latestBp.dia}` : "—")}${stat("Highest sys.", bpR.length ? Math.max(...bpR.map(r => r.sys)) : "—")}${stat("Lowest sys.", bpR.length ? Math.min(...bpR.map(r => r.sys)) : "—")}</div>
-    ${bpR.length ? `<div style="margin-bottom:10px">${bpChip(bpCat(Math.round(aSys), Math.round(aDia)))} <span class="row-sub">&nbsp;Average falls in this range</span></div>` : ""}
     <div class="legend"><span><i style="background:var(--s1)"></i>Systolic</span><span><i style="background:var(--s2)"></i>Diastolic</span></div>
     ${chartHost("c-bp", 220)}</section>`;
 
   /* HR */
   const hrD = groupDaily(hrR, r => r.hr, "avg", days);
   h += `<section class="card"><div class="card-head"><h2>Heart rate</h2><span class="meta">${hrR.length} readings · daily average</span></div>
-    <div class="stats">${stat("Average", hrR.length ? fmtNum(avg(hrR.map(r => r.hr))) : "—", "bpm")}${stat("Resting low", hrR.length ? Math.min(...hrR.map(r => r.hr)) : "—", "bpm")}${stat("High", hrR.length ? Math.max(...hrR.map(r => r.hr)) : "—", "bpm")}</div>
+    <div class="stats">${stat("Average", hrR.length ? fmtNum(avg(hrR.map(r => r.hr))) : "—", "bpm")}${stat("Lowest", hrR.length ? Math.min(...hrR.map(r => r.hr)) : "—", "bpm")}${stat("Highest", hrR.length ? Math.max(...hrR.map(r => r.hr)) : "—", "bpm")}</div>
     ${chartHost("c-hr")}</section>`;
 
   /* Meds adherence */
@@ -1177,8 +1158,8 @@ function renderTrends(){
 
   mountChart("c-bp", "line", { days, height:220, label:"Blood pressure", unit:"mmHg",
     series:[{ name:"Systolic", short:"Sys", color:"var(--s1)", values:sysD }, { name:"Diastolic", short:"Dia", color:"var(--s2)", values:diaD }],
-    refs:[{ y:120, label:"120" }, { y:80, label:"80" }], empty:"No blood pressure readings in this range",
-    tipExtra: k => counts[k] ? `<div class="tr" style="margin-top:3px"><span>${counts[k] > 1 ? `Avg of ${counts[k]} readings` : "1 reading"}</span>${bpChip(bpCat(Math.round(sysD[k]), Math.round(diaD[k])))}</div>` : "" });
+    empty:"No blood pressure readings in this range",
+    tipExtra: k => counts[k] ? `<div class="tr" style="margin-top:3px"><span>${counts[k] > 1 ? `Average of ${counts[k]} readings` : "1 reading"}</span></div>` : "" });
   mountChart("c-hr", "line", { days, label:"Heart rate", unit:"bpm", series:[{ name:"Heart rate", color:"var(--s4)", values:hrD }], empty:"No heart rate readings in this range" });
   mountChart("c-med", "bar", { days, height:170, label:"Medication adherence", name:"Adherence", unit:"%", color:"var(--s1)", values:adh, max:100,
     tipExtra: k => { const a = adherenceFor(k); return a ? `<div class="tr"><span>Doses</span><strong>${a.taken}/${a.due}</strong></div>` : ""; }, empty:"No scheduled doses in this range" });
@@ -1206,8 +1187,8 @@ function historySection(days){
   const act = (kind, id) => `<td class="act"><button class="btn ghost icon" data-action="edit-${kind}" data-id="${id}" aria-label="Edit">${ICON.edit}</button><button class="btn ghost icon" data-action="del-${kind}" data-id="${id}" aria-label="Delete">${ICON.trash}</button></td>`;
   if (histSet === "readings"){
     const rows = S.readings.filter(inR).sort(byTsDesc); n = rows.length;
-    head = `<th>Date</th><th class="num">BP</th><th class="num">HR</th><th>Category</th><th class="hide-sm">Note</th><th></th>`;
-    body = rows.map(r => `<tr>${dtCell(r.ts)}<td class="num">${r.sys != null ? `${r.sys}/${r.dia}` : "—"}</td><td class="num">${r.hr ?? "—"}</td><td>${bpChip(bpCat(r.sys, r.dia))}</td><td class="row-sub hide-sm">${esc(r.note||"")}</td>${act("reading", r.id)}</tr>`).join("");
+    head = `<th>Date</th><th class="num">BP</th><th class="num">HR</th><th class="hide-sm">Note</th><th></th>`;
+    body = rows.map(r => `<tr>${dtCell(r.ts)}<td class="num">${r.sys != null ? `${r.sys}/${r.dia}` : "—"}</td><td class="num">${r.hr ?? "—"}</td><td class="row-sub hide-sm">${esc(r.note||"")}</td>${act("reading", r.id)}</tr>`).join("");
   } else if (histSet === "meds"){
     const rows = [];
     Object.entries(S.medLog).forEach(([k, log]) => { if (!dset.has(k)) return; Object.entries(log).forEach(([key, ts]) => { const [mid, slot] = key.split("|"); const m = S.meds.find(x => x.id === mid); rows.push({ k, key, ts, m, slot }); }); });
@@ -1363,9 +1344,6 @@ function renderReport(){
   // AM / PM averages
   const am = bpR.filter(r => new Date(r.ts).getHours() < 12), pm = bpR.filter(r => new Date(r.ts).getHours() >= 12);
   const bpAvgTxt = a => a.length ? `${fmtNum(avg(a.map(r => r.sys)))}/${fmtNum(avg(a.map(r => r.dia)))}` : "—";
-  // category split
-  const cats = [["Normal","good","var(--good)"],["Elevated","warn","#e0b030"],["Stage 1","serious","#e07a3a"],["Stage 2","crit","var(--crit)"],["Hypertensive crisis","crit","#8f1d1d"],["Low","info","var(--info)"]];
-  const cc = {}; bpR.forEach(r => { const c = bpCat(r.sys, r.dia).label; cc[c] = (cc[c]||0) + 1; });
   // adherence
   let due = 0, tk = 0, adh = {}; days.forEach(k => { const a = adherenceFor(k); if (a){ due += a.due; tk += a.taken; adh[k] = a.pct; } });
   const medAdh = m => { let d = 0, t = 0; if (!m.times || !m.times.length) return null; days.forEach(k => { if ((m.created||0) > dayEnd(k)) return; if (!m.active && (!m.stoppedAt || m.stoppedAt < dayStart(k))) return; const log = S.medLog[k] || {}; m.times.forEach(s => { d++; if (log[`${m.id}|${s}`]) t++; }); }); return d ? Math.round(t/d*100) : null; };
@@ -1390,8 +1368,6 @@ function renderReport(){
     <div class="rep-sec"><h3>Blood pressure &amp; heart rate</h3>
       <div class="rep-grid">${stat("Average BP", bpR.length ? `${fmtNum(aSys)}/${fmtNum(aDia)}` : "—", "mmHg")}${stat("Morning avg", bpAvgTxt(am))}${stat("Evening avg", bpAvgTxt(pm))}${stat("Readings", bpR.length)}
       ${stat("Highest", bpR.length ? (r => `${r.sys}/${r.dia}`)(bpR.reduce((a,b) => b.sys > a.sys ? b : a)) : "—")}${stat("Lowest", bpR.length ? (r => `${r.sys}/${r.dia}`)(bpR.reduce((a,b) => b.sys < a.sys ? b : a)) : "—")}${stat("Avg heart rate", hrR.length ? fmtNum(avg(hrR.map(r => r.hr))) : "—", "bpm")}${stat("HR range", hrR.length ? `${Math.min(...hrR.map(r => r.hr))}–${Math.max(...hrR.map(r => r.hr))}` : "—", "bpm")}</div>
-      ${bpR.length ? `<div style="margin-top:10px"><div class="bar-split">${cats.filter(c => cc[c[0]]).map(c => `<i style="width:${cc[c[0]]/bpR.length*100}%; background:${c[2]}"></i>`).join("")}</div>
-        <div class="split-legend">${cats.filter(c => cc[c[0]]).map(c => `<span><i class="dot" style="background:${c[2]}"></i>${c[0]}: ${cc[c[0]]} (${Math.round(cc[c[0]]/bpR.length*100)}%)</span>`).join("")}</div></div>` : ""}
     </div>
 
     <div class="rep-sec rep-charts">
@@ -1412,13 +1388,13 @@ function renderReport(){
   enabledMetrics().forEach(m => { const ent = S.metricLog.filter(e => e.metricId === m.id && inR(e)).sort((a,b) => a.ts - b.ts); if (!ent.length) return; const d = groupDaily(ent, e => e.value, m.agg, days), v = days.map(k => d[k]).filter(x => x != null); const ch = v.length > 1 ? v[v.length-1] - v[0] : null; other.push([`${esc(m.name)}${m.unit ? ` (${esc(m.unit)})` : ""}`, fmtNum(avg(v), m.decimals), `${fmtNum(Math.min(...v), m.decimals)}–${fmtNum(Math.max(...v), m.decimals)}`, `latest ${fmtNum(ent[ent.length-1].value, m.decimals)}${ch != null ? ` · change ${ch > 0 ? "+" : ""}${fmtNum(ch, m.decimals)}` : ""}`]); });
   if (other.length) h += `<div class="rep-sec"><h3>Other tracked data</h3><table><thead><tr><th>Measure</th><th class="num">Daily avg</th><th class="num">Range</th><th>Details</th></tr></thead><tbody>${other.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="row-sub">${r[3]}</td></tr>`).join("")}</tbody></table></div>`;
 
-  if (repLog && rd.length) h += `<div class="rep-sec" style="break-inside:auto; page-break-inside:auto"><h3>All readings (${rd.length})</h3><table><thead><tr><th>Date</th><th>Time</th><th class="num">BP</th><th class="num">HR</th><th>Category</th><th>Note</th></tr></thead><tbody>${rd.map(r => `<tr><td>${fmtDay(dayKey(r.ts), { weekday:"short", month:"short", day:"numeric" })}</td><td>${fmtTime(r.ts)}</td><td class="num">${r.sys != null ? `${r.sys}/${r.dia}` : "—"}</td><td class="num">${r.hr ?? "—"}</td><td>${r.sys != null ? esc(bpCat(r.sys, r.dia).label) : ""}</td><td class="row-sub">${esc(r.note||"")}</td></tr>`).join("")}</tbody></table></div>`;
+  if (repLog && rd.length) h += `<div class="rep-sec" style="break-inside:auto; page-break-inside:auto"><h3>All readings (${rd.length})</h3><table><thead><tr><th>Date</th><th>Time</th><th class="num">BP</th><th class="num">HR</th><th>Note</th></tr></thead><tbody>${rd.map(r => `<tr><td>${fmtDay(dayKey(r.ts), { weekday:"short", month:"short", day:"numeric" })}</td><td>${fmtTime(r.ts)}</td><td class="num">${r.sys != null ? `${r.sys}/${r.dia}` : "—"}</td><td class="num">${r.hr ?? "—"}</td><td class="row-sub">${esc(r.note||"")}</td></tr>`).join("")}</tbody></table></div>`;
 
-  h += `<div class="rep-foot">Self-recorded at home with the Vitals app. BP categories follow ACC/AHA adult ranges (Normal &lt;120/80 · Elevated 120–129/&lt;80 · Stage 1 130–139 or 80–89 · Stage 2 ≥140 or ≥90). Chart values are daily averages.</div>
+  h += `<div class="rep-foot">Self-recorded at home with the Vitals app. Chart values are daily averages.</div>
   </article>`;
   main.innerHTML = h;
 
-  mountChart("r-bp", "line", { days, height:200, label:"Blood pressure", unit:"mmHg", series:[{ name:"Systolic", short:"Sys", color:"var(--s1)", values:sysD }, { name:"Diastolic", short:"Dia", color:"var(--s2)", values:diaD }], refs:[{ y:120, label:"120" }, { y:80, label:"80" }], empty:"No readings in this range" });
+  mountChart("r-bp", "line", { days, height:200, label:"Blood pressure", unit:"mmHg", series:[{ name:"Systolic", short:"Sys", color:"var(--s1)", values:sysD }, { name:"Diastolic", short:"Dia", color:"var(--s2)", values:diaD }], empty:"No readings in this range" });
   mountChart("r-hr", "line", { days, height:150, label:"Heart rate", unit:"bpm", series:[{ name:"Heart rate", color:"var(--s4)", values:hrD }], empty:"No readings in this range" });
   mountChart("r-med", "bar", { days, height:150, label:"Medication adherence", name:"Adherence", unit:"%", color:"var(--s1)", values:adh, max:100, empty:"No scheduled doses" });
 }
@@ -1490,8 +1466,6 @@ const forms = {
     const r = validateReading(v);
     if (typeof r === "string") return toast(r);
     S.readings.push({ id:uid(), ...r }); save(); render(); savedToast(r.ts, "Reading");
-    const c = bpCat(r.sys, r.dia);
-    if (c && c.label === "Hypertensive crisis") window.scrollTo({ top:0, behavior:"smooth" });
   },
   water(f){
     const v = num(f.amt.value); if (!v || v <= 0) return toast("Enter an amount");

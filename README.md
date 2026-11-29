@@ -4,7 +4,7 @@ A private, minimal web app for tracking blood pressure, heart rate and a medicat
 
 ## Features
 
-- **Blood pressure & heart rate.** Log readings with a time and a note. Each reading gets an ACC/AHA category (Normal, Elevated, Stage 1, Stage 2, Crisis).
+- **Blood pressure & heart rate.** Log readings with a time and a note. The app records and charts your numbers; it doesn't label or interpret them.
 - **Medication schedule.** Add each medication with its dose and daily times to get a checklist on the Today page. Medications with no times count as "as needed". Missed doses are flagged as overdue, and adherence is tracked.
 - **Optional add-ons (Settings):**
   - Water intake: quick-add buttons, a daily goal, and ml or oz
