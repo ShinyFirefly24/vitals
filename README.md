@@ -12,7 +12,7 @@ A private, minimal web app for tracking blood pressure, heart rate and a medicat
   - Preset data sets: weight, sleep, blood glucose, blood oxygen and temperature
   - **Custom data sets:** any name and unit, summarized each day as an average, a total, or the last value
 - **Trends page.** Charts and stats for 7 days, 30 days, 90 days, 1 year or all time, plus an editable history table.
-- **Doctor report.** A one-page summary you can **save as PDF / print**, or **save as a PNG image** (on phones this opens the share sheet).
+- **Doctor report.** A list of every blood pressure and heart rate reading for the dates you pick. You can **save it as a PDF / print it**, or **save it as a PNG image** (on phones this opens the share sheet).
 - **Your data.** Export a JSON backup, import it on another device, and export a CSV for spreadsheets.
 - Light, dark and auto themes, and a mobile layout with a bottom tab bar.
 

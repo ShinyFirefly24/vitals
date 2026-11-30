@@ -554,6 +554,14 @@ td.dt span{display:block; white-space:nowrap}
 .report .tip{display:none}
 @media (max-width:640px){ .report{padding:18px} .rep-grid{grid-template-columns:repeat(2,1fr)} .rep-charts{grid-template-columns:1fr} }
 .report.rep-wide{padding:32px} .report.rep-wide .rep-grid{grid-template-columns:repeat(4,1fr)} .report.rep-wide .rep-charts{grid-template-columns:1fr 1fr}
+.report .unit-h{text-transform:none; letter-spacing:0; font-weight:500}
+.report td.nw{white-space:nowrap}
+@media (max-width:640px){
+  .report .rep-head{align-items:flex-start}
+  .report .rep-head .meta{text-align:left; align-self:stretch}
+  .report table{font-size:13px}
+  .report th, .report td{padding:8px 5px}
+}
 @media print{
   @page{ margin:12mm }
   html,body{background:#fff !important}
@@ -1333,28 +1341,18 @@ function metricModal(m){
 }
 
 /* ---------------- Doctor report ---------------- */
-let repLog = true;
 function renderReport(){
   const days = rangeDays(), dset = new Set(days), inR = e => dset.has(dayKey(e.ts));
   const rangeTxt = `${fmtDay(days[0], { month:"short", day:"numeric", year:"numeric" })} – ${fmtDay(days[days.length-1], { month:"short", day:"numeric", year:"numeric" })}`;
   const rd = S.readings.filter(inR).sort(byTsDesc);
-  const bpR = rd.filter(r => r.sys != null), hrR = rd.filter(r => r.hr != null);
-  const sysD = groupDaily(bpR, r => r.sys, "avg", days), diaD = groupDaily(bpR, r => r.dia, "avg", days), hrD = groupDaily(hrR, r => r.hr, "avg", days);
-  const aSys = avg(bpR.map(r => r.sys)), aDia = avg(bpR.map(r => r.dia));
-  // AM / PM averages
-  const am = bpR.filter(r => new Date(r.ts).getHours() < 12), pm = bpR.filter(r => new Date(r.ts).getHours() >= 12);
-  const bpAvgTxt = a => a.length ? `${fmtNum(avg(a.map(r => r.sys)))}/${fmtNum(avg(a.map(r => r.dia)))}` : "—";
-  // adherence
-  let due = 0, tk = 0, adh = {}; days.forEach(k => { const a = adherenceFor(k); if (a){ due += a.due; tk += a.taken; adh[k] = a.pct; } });
-  const medAdh = m => { let d = 0, t = 0; if (!m.times || !m.times.length) return null; days.forEach(k => { if ((m.created||0) > dayEnd(k)) return; if (!m.active && (!m.stoppedAt || m.stoppedAt < dayStart(k))) return; const log = S.medLog[k] || {}; m.times.forEach(s => { d++; if (log[`${m.id}|${s}`]) t++; }); }); return d ? Math.round(t/d*100) : null; };
-  const prnCount = m => Object.entries(S.medLog).filter(([k]) => dset.has(k)).reduce((a, [, l]) => a + Object.keys(l).filter(x => x.startsWith(m.id + "|prn-")).length, 0);
-  const meds = S.meds.filter(m => m.active || (m.stoppedAt && m.stoppedAt >= dayStart(days[0])));
+  const hasNotes = rd.some(r => r.note);
+  const multiYear = days[0].slice(0,4) !== days[days.length-1].slice(0,4);
+  const dOpts = multiYear ? { weekday:"short", month:"short", day:"numeric", year:"numeric" } : { weekday:"short", month:"short", day:"numeric" };
 
-  let h = `<div class="page-head no-print"><div><h1>Doctor report</h1><p class="sub">A one-page summary to print, save as PDF, or share as an image.</p></div><a class="btn ghost" href="#trends">Back</a></div>
+  let h = `<div class="page-head no-print"><div><h1>Doctor report</h1><p class="sub">Your readings for the selected dates, ready to print, save as a PDF, or share as an image.</p></div><a class="btn ghost" href="#trends">Back</a></div>
   <section class="card no-print" style="margin-bottom:14px"><div class="form-grid" style="align-items:end">
     <label class="field"><span>Name on report</span><input type="text" data-change="rep-name" value="${esc(S.settings.reportName||"")}" placeholder="Optional"></label>
     <div class="field wide"><span>Date range</span><div class="seg" role="group" aria-label="Date range">${[["7","7D"],["30","30D"],["90","90D"],["365","1Y"],["all","All"]].map(([v,l]) => `<button type="button" data-action="range" data-v="${v}" aria-pressed="${range===v}">${l}</button>`).join("")}</div></div>
-    <label class="checkline full"><span class="switch"><input type="checkbox" data-change="rep-log" ${repLog ? "checked" : ""}></span>Include every reading (detailed log)</label>
     <div class="form-actions" style="justify-content:flex-start">
       <button class="btn primary" data-action="rep-pdf">Save as PDF / Print</button>
       <button class="btn" data-action="rep-img">Save as image (PNG)</button>
@@ -1362,41 +1360,13 @@ function renderReport(){
     <p class="hint">For PDF, choose “Save as PDF” as the destination in the print dialog.</p></section>
 
   <article class="report" id="report">
-    <div class="rep-head"><div><h2>Health summary</h2>${S.settings.reportName ? `<div class="who">${esc(S.settings.reportName)}</div>` : ""}</div>
-      <div class="meta"><strong>${rangeTxt}</strong><br>${days.length} days · generated ${new Date().toLocaleDateString([], { month:"short", day:"numeric", year:"numeric" })}</div></div>
-
-    <div class="rep-sec"><h3>Blood pressure &amp; heart rate</h3>
-      <div class="rep-grid">${stat("Average BP", bpR.length ? `${fmtNum(aSys)}/${fmtNum(aDia)}` : "—", "mmHg")}${stat("Morning avg", bpAvgTxt(am))}${stat("Evening avg", bpAvgTxt(pm))}${stat("Readings", bpR.length)}
-      ${stat("Highest", bpR.length ? (r => `${r.sys}/${r.dia}`)(bpR.reduce((a,b) => b.sys > a.sys ? b : a)) : "—")}${stat("Lowest", bpR.length ? (r => `${r.sys}/${r.dia}`)(bpR.reduce((a,b) => b.sys < a.sys ? b : a)) : "—")}${stat("Avg heart rate", hrR.length ? fmtNum(avg(hrR.map(r => r.hr))) : "—", "bpm")}${stat("HR range", hrR.length ? `${Math.min(...hrR.map(r => r.hr))}–${Math.max(...hrR.map(r => r.hr))}` : "—", "bpm")}</div>
-    </div>
-
-    <div class="rep-sec rep-charts">
-      <div class="full"><h4>Blood pressure — daily average (mmHg)</h4><div class="legend"><span><i style="background:var(--s1)"></i>Systolic</span><span><i style="background:var(--s2)"></i>Diastolic</span></div>${chartHost("r-bp", 200)}</div>
-      <div><h4>Heart rate — daily average (bpm)</h4>${chartHost("r-hr", 150)}</div>
-      ${S.meds.some(m => m.times && m.times.length) ? `<div><h4>Medication adherence (% of doses)</h4>${chartHost("r-med", 150)}</div>` : ""}
-    </div>
-
-    <div class="rep-sec"><h3>Medications</h3>
-      ${meds.length ? `<table><thead><tr><th>Medication</th><th>Dose</th><th>Schedule</th><th class="num">Taken</th><th>Notes</th></tr></thead><tbody>${meds.map(m => { const a = medAdh(m), p = prnCount(m); return `<tr><td><strong>${esc(m.name)}</strong>${m.active ? "" : ` <span class="chip">Stopped</span>`}</td><td>${esc(m.dose||"")}</td><td>${m.times && m.times.length ? m.times.map(fmtSlot).join(", ") : "As needed"}</td><td class="num">${a != null ? a + "%" : p ? `${p}× used` : "—"}</td><td class="row-sub">${esc(m.notes||"")}</td></tr>`; }).join("")}</tbody></table>
-      ${due ? `<p class="hint">Overall: ${tk} of ${due} scheduled doses marked taken (${Math.round(tk/due*100)}%).</p>` : ""}` : `<p class="empty">No medications recorded.</p>`}
-    </div>`;
-
-  // Other tracked data
-  const other = [];
-  if (S.settings.water.enabled){ const d = groupDaily(S.water, w => mlToDisp(w.ml), "sum", days), v = Object.values(d); if (v.length) other.push([`Water (${wUnit()}/day)`, fmtNum(avg(v)), `${fmtNum(Math.min(...v))}–${fmtNum(Math.max(...v))}`, `${v.length} days logged`]); }
-  if (S.settings.exercise.enabled){ const ex = S.exercise.filter(inR); if (ex.length){ const d = groupDaily(ex, x => +x.minutes||0, "sum", days), v = Object.values(d); const types = {}; ex.forEach(x => types[x.type] = (types[x.type]||0) + 1); other.push(["Exercise (min/active day)", fmtNum(avg(v)), `${fmtNum(sum(v))} min total`, `${v.length} active days · ${Object.entries(types).sort((a,b) => b[1]-a[1]).slice(0,3).map(t => esc(t[0])).join(", ")}`]); } }
-  enabledMetrics().forEach(m => { const ent = S.metricLog.filter(e => e.metricId === m.id && inR(e)).sort((a,b) => a.ts - b.ts); if (!ent.length) return; const d = groupDaily(ent, e => e.value, m.agg, days), v = days.map(k => d[k]).filter(x => x != null); const ch = v.length > 1 ? v[v.length-1] - v[0] : null; other.push([`${esc(m.name)}${m.unit ? ` (${esc(m.unit)})` : ""}`, fmtNum(avg(v), m.decimals), `${fmtNum(Math.min(...v), m.decimals)}–${fmtNum(Math.max(...v), m.decimals)}`, `latest ${fmtNum(ent[ent.length-1].value, m.decimals)}${ch != null ? ` · change ${ch > 0 ? "+" : ""}${fmtNum(ch, m.decimals)}` : ""}`]); });
-  if (other.length) h += `<div class="rep-sec"><h3>Other tracked data</h3><table><thead><tr><th>Measure</th><th class="num">Daily avg</th><th class="num">Range</th><th>Details</th></tr></thead><tbody>${other.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="row-sub">${r[3]}</td></tr>`).join("")}</tbody></table></div>`;
-
-  if (repLog && rd.length) h += `<div class="rep-sec" style="break-inside:auto; page-break-inside:auto"><h3>All readings (${rd.length})</h3><table><thead><tr><th>Date</th><th>Time</th><th class="num">BP</th><th class="num">HR</th><th>Note</th></tr></thead><tbody>${rd.map(r => `<tr><td>${fmtDay(dayKey(r.ts), { weekday:"short", month:"short", day:"numeric" })}</td><td>${fmtTime(r.ts)}</td><td class="num">${r.sys != null ? `${r.sys}/${r.dia}` : "—"}</td><td class="num">${r.hr ?? "—"}</td><td class="row-sub">${esc(r.note||"")}</td></tr>`).join("")}</tbody></table></div>`;
-
-  h += `<div class="rep-foot">Self-recorded at home with the Vitals app. Chart values are daily averages.</div>
+    <div class="rep-head"><div><h2>Blood pressure &amp; heart rate</h2>${S.settings.reportName ? `<div class="who">${esc(S.settings.reportName)}</div>` : ""}</div>
+      <div class="meta"><strong>${rangeTxt}</strong><br>${rd.length} ${rd.length === 1 ? "reading" : "readings"} · generated ${new Date().toLocaleDateString([], { month:"short", day:"numeric", year:"numeric" })}</div></div>
+    ${rd.length ? `<div class="rep-sec" style="break-inside:auto; page-break-inside:auto"><table><thead><tr><th>Date</th><th>Time</th><th class="num">Blood pressure<br><span class="unit-h">mmHg</span></th><th class="num">Heart rate<br><span class="unit-h">bpm</span></th>${hasNotes ? "<th>Note</th>" : ""}</tr></thead><tbody>${rd.map(r => `<tr><td class="nw">${fmtDay(dayKey(r.ts), dOpts)}</td><td class="nw">${fmtTime(r.ts)}</td><td class="num nw">${r.sys != null ? `${r.sys}/${r.dia}` : "—"}</td><td class="num nw">${r.hr ?? "—"}</td>${hasNotes ? `<td class="row-sub">${esc(r.note||"")}</td>` : ""}</tr>`).join("")}</tbody></table></div>`
+      : `<p class="empty">No readings in this date range.</p>`}
+    <div class="rep-foot">Self-recorded at home with the Vitals app.</div>
   </article>`;
   main.innerHTML = h;
-
-  mountChart("r-bp", "line", { days, height:200, label:"Blood pressure", unit:"mmHg", series:[{ name:"Systolic", short:"Sys", color:"var(--s1)", values:sysD }, { name:"Diastolic", short:"Dia", color:"var(--s2)", values:diaD }], empty:"No readings in this range" });
-  mountChart("r-hr", "line", { days, height:150, label:"Heart rate", unit:"bpm", series:[{ name:"Heart rate", color:"var(--s4)", values:hrD }], empty:"No readings in this range" });
-  mountChart("r-med", "bar", { days, height:150, label:"Medication adherence", name:"Adherence", unit:"%", color:"var(--s1)", values:adh, max:100, empty:"No scheduled doses" });
 }
 
 async function reportToPNG(){
@@ -1539,7 +1509,6 @@ const changes = {
   "ex-goal": i => { const v = num(i.value); S.settings.exercise.goal = v && v > 0 ? Math.round(v) : null; save(); },
   hist: s => { histSet = s.value; render(); },
   "rep-name": i => { S.settings.reportName = i.value.trim(); save(); render(); },
-  "rep-log": cb => { repLog = cb.checked; render(); },
 };
 
 main.addEventListener("click", e => { const a = e.target.closest("[data-action]"); if (a && actions[a.dataset.action]){ e.preventDefault(); actions[a.dataset.action](a, e); } });
